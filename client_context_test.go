@@ -89,7 +89,7 @@ func TestNewWithContextStopsDialingWhenTheContextEnds(t *testing.T) {
 	assert.EqualValues(t, 1, atomic.LoadInt32(&dials))
 }
 
-func TestNewWithContextStopsAfterDialAttemptsWithTheLastDialError(t *testing.T) {
+func TestNewWithContextStopsAfterOneDialAttemptWithTheDialError(t *testing.T) {
 	var dials int32
 	srv := refusingDeribit(&dials)
 	defer srv.Close()

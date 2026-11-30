@@ -186,6 +186,7 @@ if err != nil {
 }
 ```
 
-Set `DialAttempts` to cap the dials as well. With `DialAttempts: 1`, `NewWithContext` gives up after one dial and its
-error names that dial's failure, so a caller with its own backoff decides when to dial again. The auto-reconnect
-ignores `DialAttempts`, so such a caller should leave `AutoReconnect` off.
+Set `DialAttempts` to cap the dials as well. With `DialAttempts: 1`, `NewWithContext` gives up after one dial, so a
+caller with its own backoff decides when to dial again. Its error then names that dial's failure, or is the context's
+error if the context ended first. The auto-reconnect ignores `DialAttempts`, so such a caller should leave
+`AutoReconnect` off.

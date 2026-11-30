@@ -42,8 +42,9 @@ type Configuration struct {
 	SecretKey     string `json:"secret_key"`
 	AutoReconnect bool   `json:"auto_reconnect"`
 	DebugMode     bool   `json:"debug_mode"`
-	// DialAttempts caps the dials NewWithContext makes. Zero or less means MaxTryTimes. New and
-	// the auto-reconnect ignore it.
+	// DialAttempts caps the dials NewWithContext makes before it gives up with the last dial's error.
+	// Zero or less means MaxTryTimes. New and the auto-reconnect ignore it, because neither can hand
+	// that error to a caller.
 	DialAttempts int `json:"dial_attempts"`
 }
 
@@ -207,7 +208,10 @@ func (c *Client) startContext(ctx context.Context, attempts int) error {
 		break
 	}
 	if c.conn == nil {
-		return fmt.Errorf("connect fail: %w", dialErr)
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		return fmt.Errorf("connect fail: %v", dialErr)
 	}
 
 	c.rpcConn = jsonrpc2.NewConn(context.Background(), NewObjectStream(c.conn), c)

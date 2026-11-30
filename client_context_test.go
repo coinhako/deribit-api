@@ -104,6 +104,48 @@ func TestNewWithContextStopsAfterDialAttemptsWithTheLastDialError(t *testing.T) 
 	assert.EqualValues(t, 1, atomic.LoadInt32(&dials))
 }
 
+func TestNewWithContextConnectsWithASingleDialAttempt(t *testing.T) {
+	srv := fakeDeribit(0, false, make(chan struct{}))
+	defer srv.Close()
+
+	client, err := NewWithContext(context.Background(), &Configuration{Addr: wsURL(srv), DialAttempts: 1})
+	require.NoError(t, err)
+	defer client.Close()
+
+	assert.True(t, client.IsConnected())
+}
+
+func TestNewWithContextReturnsTheContextErrorWhenItEndsDuringTheLastDial(t *testing.T) {
+	var dials int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		atomic.AddInt32(&dials, 1)
+		time.Sleep(300 * time.Millisecond)
+		http.Error(w, "error code: 503", http.StatusServiceUnavailable)
+	}))
+	defer srv.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(50*time.Millisecond, cancel)
+
+	client, err := NewWithContext(ctx, &Configuration{Addr: wsURL(srv), DialAttempts: 1})
+
+	assert.Nil(t, client)
+	assert.True(t, errors.Is(err, context.Canceled), "got %v", err)
+	assert.EqualValues(t, 1, atomic.LoadInt32(&dials))
+}
+
+func TestNewWithContextKeepsRetryingWhenDialAttemptsIsNegative(t *testing.T) {
+	var dials int32
+	srv := refusingDeribit(&dials)
+	defer srv.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(200*time.Millisecond, cancel)
+
+	_, err := NewWithContext(ctx, &Configuration{Addr: wsURL(srv), DialAttempts: -1})
+
+	assert.True(t, errors.Is(err, context.Canceled), "got %v", err)
+	assert.EqualValues(t, 1, atomic.LoadInt32(&dials))
+}
+
 func TestNewWithContextDoesNotDialWithAContextThatAlreadyEnded(t *testing.T) {
 	var dials int32
 	srv := refusingDeribit(&dials)

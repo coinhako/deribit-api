@@ -185,3 +185,6 @@ if err != nil {
 	return
 }
 ```
+
+Set `DialAttempts` to cap the dials as well. With `DialAttempts: 1`, `NewWithContext` returns the dial's error at once,
+so a caller with its own backoff decides when to dial again.

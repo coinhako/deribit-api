@@ -89,6 +89,21 @@ func TestNewWithContextStopsDialingWhenTheContextEnds(t *testing.T) {
 	assert.EqualValues(t, 1, atomic.LoadInt32(&dials))
 }
 
+func TestNewWithContextStopsAfterDialAttemptsWithTheLastDialError(t *testing.T) {
+	var dials int32
+	srv := refusingDeribit(&dials)
+	defer srv.Close()
+
+	started := time.Now()
+	client, err := NewWithContext(context.Background(), &Configuration{Addr: wsURL(srv), DialAttempts: 1})
+
+	assert.Nil(t, client)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "503")
+	assert.Less(t, int64(time.Since(started)), int64(2*time.Second), "a retry would sleep 5 s first")
+	assert.EqualValues(t, 1, atomic.LoadInt32(&dials))
+}
+
 func TestNewWithContextDoesNotDialWithAContextThatAlreadyEnded(t *testing.T) {
 	var dials int32
 	srv := refusingDeribit(&dials)

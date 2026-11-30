@@ -42,6 +42,9 @@ type Configuration struct {
 	SecretKey     string `json:"secret_key"`
 	AutoReconnect bool   `json:"auto_reconnect"`
 	DebugMode     bool   `json:"debug_mode"`
+	// DialAttempts caps the dials NewWithContext makes. Zero or less means MaxTryTimes. New and the
+	// auto-reconnect ignore it, because neither can hand a failed dial to a caller.
+	DialAttempts int `json:"dial_attempts"`
 }
 
 type Client struct {
@@ -86,7 +89,11 @@ func New(cfg *Configuration) *Client {
 // as they do with New.
 func NewWithContext(ctx context.Context, cfg *Configuration) (*Client, error) {
 	client := clientFor(cfg)
-	if err := client.startContext(ctx); err != nil {
+	attempts := cfg.DialAttempts
+	if attempts <= 0 {
+		attempts = MaxTryTimes
+	}
+	if err := client.startContext(ctx, attempts); err != nil {
 		return nil, err
 	}
 	return client, nil
@@ -163,10 +170,10 @@ func (c *Client) subscribe(channels []string) {
 }
 
 func (c *Client) start() error {
-	return c.startContext(context.Background())
+	return c.startContext(context.Background(), MaxTryTimes)
 }
 
-func (c *Client) startContext(ctx context.Context) error {
+func (c *Client) startContext(ctx context.Context, attempts int) error {
 	c.setIsConnected(false)
 	c.subscriptionsMap = make(map[string]struct{})
 	c.subscriptions = make([]string, 0)
@@ -177,13 +184,18 @@ func (c *Client) startContext(ctx context.Context) error {
 	c.heartStopped = false
 	c.mu.Unlock()
 
-	for i := 0; i < MaxTryTimes; i++ {
+	var dialErr error
+	for i := 0; i < attempts; i++ {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
 		conn, _, err := c.connect()
 		if err != nil {
 			log.Println(err)
+			dialErr = err
+			if i == attempts-1 {
+				break
+			}
 			tm := (i + 1) * 5
 			log.Printf("Sleep %vs", tm)
 			if err := sleepUnlessDone(ctx, time.Duration(tm)*time.Second); err != nil {
@@ -195,7 +207,10 @@ func (c *Client) startContext(ctx context.Context) error {
 		break
 	}
 	if c.conn == nil {
-		return errors.New("connect fail")
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		return fmt.Errorf("connect fail: %v", dialErr)
 	}
 
 	c.rpcConn = jsonrpc2.NewConn(context.Background(), NewObjectStream(c.conn), c)

@@ -190,3 +190,22 @@ Set `DialAttempts` to cap the dials as well. With `DialAttempts: 1`, `NewWithCon
 caller with its own backoff decides when to dial again. Its error then names that dial's failure, or is the context's
 error if the context ended first. The auto-reconnect ignores `DialAttempts`, so such a caller should leave
 `AutoReconnect` off.
+
+### Bound a call
+
+`Call` and the methods built on it wait for Deribit's reply on the client's own context, `Configuration.Ctx`, which is
+`context.Background()` when unset. So a reply that never comes holds the caller forever. Use `CallContext` to give a
+call its own deadline:
+
+```
+ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+defer cancel()
+var summaries []models.BookSummary
+params := &models.GetBookSummaryByCurrencyParams{Currency: "BTC"}
+if err := client.CallContext(ctx, "public/get_book_summary_by_currency", params, &summaries); err != nil {
+	log.Printf("no book summary within 10 s: %v", err)
+}
+```
+
+Once the context ends, `CallContext` returns its error and drops the reply if it arrives later. The connection stays
+open for other calls. The deadline covers waiting for the reply, not sending the request.

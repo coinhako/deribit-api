@@ -250,6 +250,11 @@ func (c *Client) Call(method string, params interface{}, result interface{}) (er
 	return c.call(c.ctx, method, params, result)
 }
 
+// CallContext is Call bounded by ctx. Once ctx ends, it returns ctx's error and stops waiting for the reply.
+func (c *Client) CallContext(ctx context.Context, method string, params interface{}, result interface{}) (err error) {
+	return c.call(ctx, method, params, result)
+}
+
 func (c *Client) call(ctx context.Context, method string, params interface{}, result interface{}) (err error) {
 	defer func() {
 		if r := recover(); r != nil {
